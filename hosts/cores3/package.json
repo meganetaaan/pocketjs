@@ -1,0 +1,11 @@
+{
+  "name": "k151-pocketjs",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@pocketjs/cli": "0.18.0",
+    "@pocketjs/framework": "0.18.0",
+    "@pocketjs/targets": "0.2.0",
+    "solid-js": "1.9.14"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": [],
+    "jsx": "preserve",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "app.ts",
+    "app.tsx", "main.tsx",
+    "node_modules/@pocketjs/framework/framework/src/jsx.d.ts", "../node_modules/@pocketjs/framework/framework/src/jsx.d.ts"
+  ]
+}

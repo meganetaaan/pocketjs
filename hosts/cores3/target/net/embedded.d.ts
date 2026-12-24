@@ -1,0 +1,12 @@
+declare module "embedded:io/audio/in" { const value: typeof import("../../soundio/in.js").default; export default value; }
+declare module "embedded:io/audio/out" { const value: typeof import("../../soundio/out.js").default; export default value; }
+declare module "embedded:io/socket/tcp" { const value: typeof import("../../netio/tcp.js").default; export default value; }
+declare module "embedded:io/socket/tcp/tls" { const value: typeof import("../../netio/tls.js").default; export default value; }
+declare module "embedded:network/http/client" { const value: typeof import("../../netio/http.js").default; export default value; }
+declare module "embedded:provider/builtin" { const value: typeof import("../../provider/device.js").default; export default value; }
+declare module "embedded:io/i2c" { const value: typeof import("../../hal/i2c.js").default; export default value; }
+declare module "embedded:io/smbus" { const value: typeof import("../../hal/smbus.js").default; export default value; }
+declare module "embedded:io/digital" { const value: typeof import("../../gpio/native/digital.js").default; export default value; }
+declare module "embedded:io/pwm" { const value: typeof import("../../gpio/native/pwm.js").default; export default value; }
+declare module "embedded:io/serial" { const value: typeof import("../../serial/serial.js").default; export default value; }
+declare module "embedded:network/interface/wifi" { const value: typeof import("../../wifi/station.js").default; export default value; }

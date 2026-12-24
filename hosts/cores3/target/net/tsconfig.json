@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true
+  },
+  "include": [
+    "main.tsx",
+    "worker-client.tsx",
+    "hil6-client.tsx",
+    "../node_modules/@pocketjs/framework/framework/src/jsx.d.ts",
+    "../../node_modules/@pocketjs/framework/framework/src/jsx.d.ts"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "ui": {
+    "embedded:io/audio/in": "../../soundio/in.js",
+    "embedded:io/audio/out": "../../soundio/out.js",
+    "embedded:io/socket/tcp": "../../netio/tcp.js",
+    "embedded:io/socket/tcp/tls": "../../netio/tls.js",
+    "embedded:network/http/client": "../../netio/http.js",
+    "embedded:provider/builtin": "../../provider/device.js",
+    "embedded:io/i2c": "../../hal/i2c.js",
+    "embedded:io/smbus": "../../hal/smbus.js",
+    "embedded:io/digital": "../../gpio/native/digital.js",
+    "embedded:io/pwm": "../../gpio/native/pwm.js",
+    "embedded:io/serial": "../../serial/serial.js",
+    "embedded:network/interface/wifi": "../../wifi/station.js"
+  },
+  "worker": {
+    "embedded:provider/builtin": "../../provider/device.js",
+    "embedded:io/i2c": "../../hal/i2c.js",
+    "embedded:io/smbus": "../../hal/smbus.js"
+  }
+}

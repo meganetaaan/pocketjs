@@ -1,0 +1,198 @@
+--- a/microts/compiler/aot-model-ir.ts
++++ b/microts/compiler/aot-model-ir.ts
+@@ -104,6 +104,7 @@
+   | { kind: "return"; value?: ModelExpr }
+   | { kind: "call"; callee: number; args: ModelExpr[] }
+   | { kind: "expr"; value: ModelExpr }
++  | { kind: "external"; op: "io"; source: string; signal?: number; byte?: number; args: [] }
+   | { kind: "external"; op: "animate" | "jump" | "log" | "request" | "cancel"; args: ModelExpr[] }
+   | { kind: "untrack" | "batch"; body: ModelBlock }
+   | { kind: "await"; source: ModelAwaitable; binder?: ModelBinder }
+--- a/microts/compiler/aot-model-frontend.ts
++++ b/microts/compiler/aot-model-frontend.ts
+@@ -672,6 +672,96 @@
+     }
+     error(node, "awaitable is outside the closed model set");
+   }
++  // Only a whole synchronous function can borrow one fixture endpoint.
++  // Its acquire, operation and close compile to a single non-escaping ABI call.
++  const ioOptions = new Map<string, Record<string, number | string>>([
++    ["embedded:io/smbus", { data: 12, clock: 11, port: 1, address: 0x68, hz: 100000 }],
++    ["embedded:io/i2c", { data: 12, clock: 11, port: 1, address: 0x69, hz: 400000 }],
++    ["embedded:io/serial", { port: 2, transmit: 0, receive: 0, baud: 115200, format: "number" }],
++    ["embedded:io/digital", { pin: 100, mode: 0 }],
++    ["embedded:io/pwm", { pin: 101, hz: 1000, resolution: 8 }],
++  ]);
++  function ioLease(body: ts.Block): ModelBlock | undefined {
++    const open = body.statements[0];
++    if (!open || !ts.isVariableStatement(open)) return;
++    const decl = open.declarationList.declarations[0], init = decl?.initializer;
++    if (!decl || !init || !ts.isNewExpression(init) || !ts.isIdentifier(init.expression)) return;
++    const source = imported(init.expression)?.source;
++    if (!source || !ioOptions.has(source)) return;
++    const statements = body.statements;
++    if (statements.length !== (source === "embedded:io/serial" ? 4 : 3) ||
++        open.declarationList.declarations.length !== 1 || !(open.declarationList.flags & ts.NodeFlags.Const) ||
++        !ts.isIdentifier(decl.name) || !currentFunction || currentFunction.async || current.kind !== "root" ||
++        currentFunction.returns.kind !== "void") error(open, "I/O requires a scoped synchronous operation and close");
++    const options = init.arguments?.[0], fixed = new Map(Object.entries(ioOptions.get(source)!));
++    if (!options || init.arguments!.length !== 1 || !ts.isObjectLiteralExpression(options))
++      error(init, "I/O requires literal options");
++    for (const p of options.properties) {
++      if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name)) error(p, "unsupported I/O option");
++      const v = p.initializer;
++      const input = source === "embedded:io/digital" && p.name.text === "mode" &&
++        ts.isPropertyAccessExpression(v) && !v.questionDotToken && v.name.text === "Input" &&
++        ts.isIdentifier(v.expression) && symbol(v.expression) === symbol(init.expression);
++      const value = input ? 0 : ts.isNumericLiteral(v) ? Number(v.text) : ts.isStringLiteral(v) ? v.text : undefined;
++      if (value === undefined || fixed.get(p.name.text) !== value) error(p, "unsupported I/O option");
++      fixed.delete(p.name.text);
++    }
++    if (fixed.size) error(init, "incomplete I/O options");
++    const owner = symbol(decl.name);
++    function method(call: ts.Expression | undefined, name: string, count: number): call is ts.CallExpression {
++      return !!owner && !!call && ts.isCallExpression(call) && !call.questionDotToken && call.arguments.length === count &&
++        ts.isPropertyAccessExpression(call.expression) && !call.expression.questionDotToken &&
++        ts.isIdentifier(call.expression.expression) && symbol(call.expression.expression) === owner &&
++        call.expression.name.text === name;
++    }
++    function literal(e: ts.Expression | undefined, value: number): boolean {
++      return !!e && ts.isNumericLiteral(e) && Number(e.text) === value;
++    }
++    function uint8Array(e: ts.Expression): boolean {
++      return ts.isIdentifier(e) && e.text === "Uint8Array" && !!symbol(e)?.declarations?.every(d => d.getSourceFile().isDeclarationFile);
++    }
++    const release = statements.at(-1)!;
++    if (!ts.isExpressionStatement(release) || !method(release.expression, "close", 0))
++      error(release, "I/O lease must close immediately");
++    const op = statements[1]!;
++    let byte: number | undefined;
++    if (source === "embedded:io/serial" || source === "embedded:io/pwm") {
++      if (!ts.isExpressionStatement(op) || !method(op.expression, "write", 1)) error(op, "expected byte write");
++      const value = op.expression.arguments[0]!;
++      if (!ts.isNumericLiteral(value) || !Number.isInteger(Number(value.text)) || Number(value.text) > 255)
++        error(value, "expected literal byte");
++      byte = Number(value.text);
++      if (source === "embedded:io/pwm")
++        return { stmts: [{ kind: "external", op: "io", source, byte, args: [], loc: loc(open) }] };
++    }
++    const publish = statements.at(-2)!;
++    if (!ts.isExpressionStatement(publish) || !ts.isCallExpression(publish.expression) ||
++        publish.expression.questionDotToken || !ts.isIdentifier(publish.expression.expression) ||
++        publish.expression.arguments.length !== 1) error(publish, "expected I/O signal setter");
++    const target = binding(publish.expression.expression), read = publish.expression.arguments[0]!;
++    if (target?.kind !== "setter" || target.module !== current || !sameType(target.type, I32))
++      error(publish, "expected i32 signal");
++    if (source === "embedded:io/smbus") {
++      if (!method(read, "readUint8", 1) || !literal(read.arguments[0], 0x10)) error(read, "expected Si12T OUTPUT1");
++    } else if (source === "embedded:io/i2c") {
++      if (!ts.isElementAccessExpression(read) || read.questionDotToken || !literal(read.argumentExpression, 0) ||
++          !ts.isNewExpression(read.expression) || !uint8Array(read.expression.expression) ||
++          read.expression.arguments?.length !== 1) error(read, "expected one I2C byte");
++      const transfer = read.expression.arguments[0]!;
++      if (!method(transfer, "writeRead", 2) || !literal(transfer.arguments[1], 1))
++        error(transfer, "expected one BMI270 byte");
++      const selector = transfer.arguments[0]!;
++      if (!ts.isCallExpression(selector) || selector.questionDotToken || !ts.isPropertyAccessExpression(selector.expression) ||
++          selector.expression.questionDotToken || selector.expression.name.text !== "of" ||
++          !uint8Array(selector.expression.expression) || selector.arguments.length !== 1 ||
++          !literal(selector.arguments[0], 0)) error(selector, "expected BMI270 CHIP_ID selector");
++    } else if (source === "embedded:io/serial") {
++      if (!ts.isNonNullExpression(read) || !method(read.expression, "read", 0)) error(read, "expected UART byte");
++    } else if (source === "embedded:io/digital") {
++      if (!method(read, "read", 0)) error(read, "expected digital read");
++    } else error(read, "unknown endpoint");
++    return { stmts: [{ kind: "external", op: "io", source, byte, signal: target.id, args: [], loc: loc(open) }] };
++  }
+   function lowerBlock(node: ts.Block | ts.Statement): ModelBlock {
+     const out: ModelStmt[] = []; const statements = ts.isBlock(node) ? node.statements : [node];
+     for (const statement of statements) lowerStmt(statement, out);
+@@ -870,6 +960,10 @@
+         const source = node.moduleSpecifier.text, clause = node.importClause;
+         if (!clause) error(node, "side-effect imports are outside the model subset");
+         if (clause.isTypeOnly) continue;
++        if (ioOptions.has(source) && clause.name && !clause.namedBindings) {
++          imports.set(symbol(clause.name)!, { source, name: "default" });
++          continue;
++        }
+         if (clause.name) error(node, "model imports require named bindings");
+         if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+           if (!localImport(source, file)) error(node, "namespace imports require a local module");
+@@ -1025,7 +1119,7 @@
+     const item = functionsByBinding.get(id); if (!item || item.state === "done" || item.state === "active") return;
+     item.state = "active"; const beforeModule = current, beforeFunction = currentFunction, beforeReturnType = callbackReturnType;
+     current = item.b.module; currentFunction = item.b.fn!; callbackReturnType = undefined;
+-    currentFunction.body = lowerBlock(item.node.body!);
++    currentFunction.body = ioLease(item.node.body!) ?? lowerBlock(item.node.body!);
+     if (!item.node.type) {
+       const returns: AotType[] = [];
+       const collect = (block: ModelBlock): void => { for (const s of block.stmts) { if (s.kind === "return") returns.push(s.value?.type ?? VOID); else if (s.kind === "if") { collect(s.then); if (s.else) collect(s.else); } else if (s.kind === "switch") { for (const c of s.cases) collect(c.body); } else if (["for", "forOf", "while", "batch", "untrack"].includes(s.kind)) collect((s as { body: ModelBlock }).body); } };
+--- a/microts/compiler/aot-model-ledger.ts
++++ b/microts/compiler/aot-model-ledger.ts
+@@ -73,7 +73,9 @@
+       case "switch": result = branches(expr(s.value), [...s.cases.map(x => combineModelLedgers(x.value ? expr(x.value) : emptyLedger(), block(x.body))), ...(s.cases.some(x => !x.value) ? [] : [emptyLedger()])]); break;
+       case "call": result = combineModelLedgers(...s.args.map(expr), functions.get(s.callee)?.ledger ?? emptyLedger()); break;
+       case "start": result = combineModelLedgers(...s.args.map(expr), tasks.get(s.task)?.states[0]?.body.ledger ?? functions.get(s.task)?.ledger ?? emptyLedger(), { ...emptyLedger(), external: true }); break;
+-      case "external": result = { ...combineModelLedgers(...s.args.map(expr)), external: true }; break;
++      case "external": result = s.op === "io"
++        ? { ...emptyLedger(), external: true, writes: s.signal === undefined ? [] : [s.signal] }
++        : { ...combineModelLedgers(...s.args.map(expr)), external: true }; break;
+       case "batch": result = block(s.body); break;
+       case "untrack": result = { ...block(s.body), subscriptions: [], maySubscribe: [], mustSubscribe: [] }; break;
+       case "await": result = wait(s.source); break;
+--- a/microts/compiler/aot-model-codegen.ts
++++ b/microts/compiler/aot-model-codegen.ts
+@@ -28,6 +28,14 @@
+ const work = (kind: string): RustStatement => re(rc(rp("microts", "model", "count_work"), rp("microts", "model", "ModelWork", kind)));
+ 
+ class ModelRust {
++  private ioUsed = new Set<string>();
++  private ioFunctions = new Map([
++    ["embedded:io/smbus", "smbus_si12t_output1"],
++    ["embedded:io/i2c", "i2c_bmi270_id"],
++    ["embedded:io/serial", "uart2_loopback"],
++    ["embedded:io/digital", "digital_read"],
++    ["embedded:io/pwm", "pwm_write"],
++  ]);
+   items: RustItem[] = [];
+   serial = 0;
+   current!: ModelModule;
+@@ -800,6 +808,19 @@
+       case "call": return [re(this.invoke(s.callee, s.args))];
+       case "expr": return [re(this.expr(s.value))];
+       case "external": {
++        if (s.op === "io") {
++          const fn = this.ioFunctions.get(s.source);
++          if (!fn) throw new Error("unknown I/O endpoint");
++          const hasByte = fn === "uart2_loopback" || fn === "pwm_write";
++          if (hasByte !== (s.byte !== undefined) || (fn === "pwm_write") !== (s.signal === undefined))
++            throw new Error("invalid I/O operation");
++          this.ioUsed.add(fn);
++          const call = s.byte === undefined ? rc(rp(fn)) : rc(rp(fn), rl(s.byte, "i32"));
++          if (s.signal === undefined) return [re(call)];
++          const value = `io_${this.serial++}`;
++          return [let_(value, call),
++            condition(bin(">=", rp(value), rl(0, "i32")), [re(rm(self, `write_${s.signal}`, rp(value)))])];
++        }
+         if (s.op === "log") {
+           const name = `log_${this.serial++}`;
+           const args = s.args.map((arg, index) => ({ name: `${name}_${index}`, value: this.expr(arg), type: arg.type }));
+@@ -1222,7 +1243,17 @@
+       else throw new Error(`Model constant ${id} cannot be stored as a static`);
+     }
+     for (const module of this.program.modules) this.module(module);
+-    return printRust({ items: this.items, attributes: [{ name: "allow", args: ["dead_code", "unused_imports", "unused_mut", "unused_assignments", "non_snake_case", "unused_variables", "unused_labels", "non_upper_case_globals", "unused_braces"] }] });
++    const model = printRust({ items: this.items, attributes: [{ name: "allow", args: ["dead_code", "unused_imports", "unused_mut", "unused_assignments", "non_snake_case", "unused_variables", "unused_labels", "non_upper_case_globals", "unused_braces"] }] });
++    return model + [...this.ioUsed].map(fn => {
++      const byte = fn === "uart2_loopback" || fn === "pwm_write";
++      const param = byte ? "value: i32" : "";
++      return `
++fn ${fn}(${param}) -> i32 {
++    unsafe extern "C" { fn pocket_${fn}(${param}) -> i32; }
++    unsafe { pocket_${fn}(${byte ? "value" : ""}) }
++}
++`;
++    }).join("");
+   }
+ }
+ 
