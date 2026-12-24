@@ -5,6 +5,8 @@ UI runtime that brings modern JavaScript frameworks to devices of all shapes,
 sizes, and capabilities. Build with a compact native engine, then add adaptive
 components and themes with PocketUI.
 
+> **CoreS3 fork** | [Try PocketUI Gallery](./hosts/cores3/README.md#try-pocketui-gallery) or [run the ECMA-419 worker example](./hosts/cores3/README.md#build-the-js-client).
+
 [![@pocketjs/framework](https://img.shields.io/npm/v/%40pocketjs%2Fframework?label=%40pocketjs%2Fframework)](https://www.npmjs.com/package/@pocketjs/framework)
 [![@pocketjs/cli](https://img.shields.io/npm/v/%40pocketjs%2Fcli?label=%40pocketjs%2Fcli)](https://www.npmjs.com/package/@pocketjs/cli)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)

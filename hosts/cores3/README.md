@@ -5,6 +5,32 @@ QuickJS worker with bounded request/result rings and a restart. It reads
 the onboard sensor at 0x68. Use only on a compatible board. No automatic
 Wi-Fi association, USB test commands or microphone test in this profile.
 
+## Try PocketUI Gallery
+
+The [CoreS3 config](../../apps/pocketui/cores3.config.ts) runs the
+[existing gallery](../../apps/pocketui/main.tsx) on one 320x240 panel at
+30 Hz. No network or jumper is required. The original config is unchanged.
+
+Use the repository build dependencies, Bun, PocketJS 0.18 CLI, ESP-IDF 6.1
+and ESP Rust. Install board dependencies in hosts/cores3. Start at the
+repository root with both toolchains active.
+
+```sh
+export POCKETJS_ROOT="$PWD"
+export POCKETJS_FRAMEWORK_ROOT="$PWD"
+export PATH="$PWD/hosts/cores3/node_modules/.bin:$PATH"
+cd apps/pocketui
+pocket compile --config cores3.config.ts --output dist/gallery.pkb
+pocket build --config cores3.config.ts --bundle dist/gallery.pkb --out ../../hosts/cores3/native-gallery
+```
+
+These commands build the app image without flashing. Flashing replaces
+the current app. The .pkb file alone cannot be flashed as firmware.
+
+Switch themes, tap **Default** and look for a toast, then scroll to inspect
+the controls. Wi-Fi and Sound switches update local UI state. They do not
+connect to an access point or enable the microphone.
+
 ## Build the JS client
 
 Use the PocketJS 0.18 toolchain, Bun and the repository's framework build
