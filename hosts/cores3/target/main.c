@@ -391,8 +391,8 @@ void app_main(void) {
   config.js_prefer_psram = true;
   config.js_texture_budget = 1024 * 1024;
   config.js_gc_growth = 512 * 1024;
-  config.js_stack_limit = 96 * 1024;
-  config.task_stack_bytes = 128 * 1024;
+  config.js_stack_limit = 320 * 1024;
+  config.task_stack_bytes = 384 * 1024;
   config.task_stack_caps = MALLOC_CAP_SPIRAM;
 #endif
   config.task_core = 1;
