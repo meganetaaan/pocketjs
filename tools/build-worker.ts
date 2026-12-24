@@ -1,3 +1,4 @@
+import {embedded} from "./embedded.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +38,7 @@ export async function buildWorker(options: {
     naming: `${options.output}.worker.js`, minify: true, metafile: true,
     banner: '"use strict";',
     define: { __POCKET_DOMAIN__: '"worker"', __POCKET_WORKER_DECLARATION__: JSON.stringify(options.declaration), "process.env.NODE_ENV": '"production"' },
-    plugins: [{ name: "worker-domain", setup(builder) {
+    plugins: [embedded("worker"), { name: "worker-domain", setup(builder) {
       builder.onResolve({ filter: /^@pocketjs\/framework(?:\/.*)?$/ }, args => {
         const subpath = args.path.slice("@pocketjs/framework/".length);
         const file = modules[subpath];

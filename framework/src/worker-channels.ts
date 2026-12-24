@@ -37,7 +37,8 @@ export const worker = {
     const id = channels.findIndex(channel => channel.name === name);
     if (id < 0) throw new Error(`Undeclared worker channel: ${name}`);
     const channel = channels[id];
-    if (host().configure(id + 1, channel.kind === "snapshot" ? 1 : 0) !== ResourceStatus.ok) throw new Error(`Cannot configure worker channel ${name}`);
+    const bridge = host();
+    if (bridge.configure(id + 1, channel.kind === "snapshot" ? 1 : 0) !== ResourceStatus.ok) throw new Error(`Cannot configure worker channel ${name}`);
     return {
       /** The most bytes one record holds on this target. */
       recordBytes: channel.recordBytes,
@@ -46,13 +47,13 @@ export const worker = {
       publish(data: Uint8Array): boolean {
         if (channel.direction !== "ui-to-worker") throw new Error(`Channel ${name} is receive-only in the UI domain`);
         if (data.length > channel.recordBytes) throw new RangeError(`Channel ${name} record exceeds ${channel.recordBytes} bytes`);
-        return host().publish(id + 1, data) === ResourceStatus.ok;
+        return bridge.publish(id + 1, data) === ResourceStatus.ok;
       },
       observe(): readonly ByteView[] {
         if (channel.direction !== "worker-to-ui") throw new Error(`Channel ${name} is publish-only in the UI domain`);
         const current = frame;
-        return host().observe(id + 1).map(bytes => new ByteView(bytes, () => {
-          if (frame !== current) throw new Error("Channel view expired; copy bytes before the next frame");
+        return bridge.observe(id + 1).map(bytes => new ByteView(bytes, () => {
+          if (frame !== current || (globalThis as ChannelGlobal).__pocketWorkerChannels !== bridge) throw new Error("Channel view expired; copy bytes before the next frame");
         }));
       },
     };

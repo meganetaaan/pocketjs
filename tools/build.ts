@@ -1,3 +1,4 @@
+import {embedded} from "./embedded.ts";
 import { registerAppSettings, registerSourceApplication, resolveSourceEntry, sourceApplication, sourceOutputName } from "./source-app.ts";
 import { resolveModelPath } from "../framework/compiler/model-path.ts";
 import { modelPreviews } from "../microts/compiler/aot-previews.ts";
@@ -691,7 +692,7 @@ const result = await Bun.build({
   minify: process.env.POCKETJS_MINIFY === "1",
   metafile: true,
   sourcemap: "none",
-  plugins: [jsxPlugin(framework, {
+  plugins: [embedded("ui"), jsxPlugin(framework, {
     entry,
     features: buildPlan?.features,
     generatedStyles,
